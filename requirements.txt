@@ -1,0 +1,6 @@
+crewai[google-genai]>=0.70.0
+streamlit>=1.35.0
+pytest>=8.0.0
+python-dotenv>=1.0.0
+litellm>=1.44.0
+google-generativeai>=0.7.0
