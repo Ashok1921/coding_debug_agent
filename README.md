@@ -1,4 +1,3 @@
-
 # Coding / Debugging Agent (MVP)
 
 Autonomous agent that writes Python code, runs it in a sandbox, and
@@ -93,9 +92,51 @@ streamlit run app.py
 This opens a browser tab where you can type any task + optional pytest
 tests and watch the agent iterate live.
 
-## Next steps once this MVP works
+## Stretch Goals
 
-- Swap local subprocess sandbox for Docker (safer, better interview talking point)
-- Add multi-file project support (not just single functions)
-- Add token/cost tracking per task
-- Add git auto-commit on each passing iteration
+The MVP (single-file plan → code → execute → self-correct loop) has been extended with three of the four originally planned stretch goals:
+
+### ✅ Docker Sandbox
+
+Code execution now runs inside an isolated, resource-limited Docker container instead of a bare subprocess — a meaningful "safe execution" story for anyone reviewing this project.
+
+- Network fully disabled (`--network none`)
+- Memory (`256m`), CPU (`0.5`), and process count (`--pids-limit 64`) capped
+- All Linux capabilities dropped, no privilege escalation, runs as `nobody`
+- Read-only root filesystem; only a small `/tmp` and the mounted workspace are writable
+- Double-enforced timeout: `timeout` inside the container **and** a host-side watchdog that force-kills the container if it somehow outlives its limit
+
+Build the sandbox image once before running the agent:
+
+```bash
+docker build -t agent-sandbox:latest -f docker/Dockerfile.sandbox .
+```
+
+### ✅ Multi-File Project Support
+
+The agent can now plan, write, execute, and self-correct small **multi-file** projects, not just single functions.
+
+- Planner decides file layout up front (which files exist, what each does, which is the entrypoint)
+- Coder/Debugger output projects in a simple `### FILE: <path>` delimited format (`project_utils.py`), parsed into a `{path: content}` dict
+- The whole file tree is written into the sandbox and executed via `pytest .` (test discovery across files) or a single entrypoint script
+- On a debug pass, the Debugger is given the **entire** project and must return the entire corrected project — no partial diffs, which is far more reliable for LLM output
+- Current scope: flat file layout (no nested packages / `__init__.py` yet)
+
+Use `run_agent_loop_multifile()` from `main.py` for multi-file tasks; the original `run_agent_loop()` (single-file) is unchanged.
+
+### ✅ Git Auto-Commit
+
+Every task the agent successfully solves is automatically committed into its own local git history, so a run of the agent builds up a visible, demoable log of solved problems over time.
+
+- Each passing solution is written into a timestamped folder under `agent_output/` (its own separate git repo — added to `.gitignore` so it never gets swept into this project's own commits)
+- Commit messages include the task description and how many attempts it took, e.g. `Solved: Write a function fib(n)... (attempt 2/5)`
+- Auto-commit is opt-in (`auto_commit=True`) and fails silently if git isn't available — it can never break the actual agent loop
+
+```python
+run_agent_loop(task, test_code=test, auto_commit=True)
+run_agent_loop_multifile(task, has_tests=True, auto_commit=True)
+```
+
+### 🔲 Not Yet Done
+
+- **Token / cost tracking** — instrumenting each LLM call with token counts and estimated cost, surfaced per attempt and per full run.
