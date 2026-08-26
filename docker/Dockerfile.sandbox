@@ -1,0 +1,24 @@
+# docker/Dockerfile.sandbox
+#
+# Minimal image used ONLY to execute agent-generated code. Deliberately
+# small and dependency-light: fewer packages inside = smaller attack
+# surface. Build once with:
+#
+#   docker build -t agent-sandbox:latest -f docker/Dockerfile.sandbox .
+#
+# Rebuild whenever you add a package generated code is allowed to import.
+
+FROM python:3.11-slim
+
+# pytest is the only thing the sandbox itself needs; add other
+# allowed third-party imports here (keep this list short and deliberate —
+# every package you add is something agent-generated code can use).
+RUN pip install --no-cache-dir pytest==8.3.2
+
+# `nobody` already exists in python:slim; no root workspace needed since
+# /workspace is bind-mounted in at runtime by sandbox_executor.py.
+WORKDIR /workspace
+
+# No CMD/ENTRYPOINT — sandbox_executor.py always supplies the command
+# (`python solution.py` or `python -m pytest ...`) explicitly at `docker run`
+# time, wrapped in `timeout` for a belt-and-suspenders wall-clock limit.
